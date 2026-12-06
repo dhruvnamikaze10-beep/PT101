@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ultra-Sound Parking Sensor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE a student lab write-up shown with care: exact, plain, a little proud
+   IDEA the reversing sensor on a garage bench: bumper, beam, a green and a red lamp, a datasheet beside it
+   PICTURE live side view of a car backing toward a bollard; below it a CSS 3D model of the HC-SR04 board
+   COLOUR graphite neutrals, Arduino teal as the one accent, safe green and warning red only as meaning, bollard yellow inside the scene
+   TYPE Barlow Condensed 600 display, Barlow 400/500 text, JetBrains Mono for figures and pins
+   LAYOUT laptop: title row, scene with readout panel; phone: title, scene, readout, slider. Signature: the red/green 30 cm strip */
+:root{color-scheme:light dark;--bg:light-dark(#fbfcfc,#111415);--raised:light-dark(#ffffff,#181c1e);--panel:light-dark(#f1f3f4,#161a1c);--ink:light-dark(#15191b,#e8ecee);--ink2:light-dark(#46525a,#a9b5bb);--mute:light-dark(#5f6b72,#8e9ba2);--line:light-dark(rgb(21 25 27/.1),rgb(232 236 238/.1));--teal:light-dark(#007980,#4cc3c9);--tealbtn:#00747a;--safe:#1c9645;--warn:#d93a30;--yel:#f2c200;--road:light-dark(#3b4247,#262c30);--sky:light-dark(#e9eef0,#1a2023);--ease:cubic-bezier(.2,.7,.2,1)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:600;line-height:1.05;letter-spacing:-.01em;text-wrap:balance;margin:0}
+h1{font-size:clamp(40px,6vw,60px)}
+h2{font-size:clamp(32px,4vw,44px);margin-bottom:12px}
+h3{font-size:24px;margin-bottom:8px}
+p{margin:0 0 12px;max-width:66ch}
+a{color:var(--teal)}
+.mono{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding-block:clamp(40px,6vw,88px);padding-inline:max(5vw,16px)}
+.alt{background:var(--panel)}
+.note{font-size:14px;color:var(--mute)}
+.lead{font-size:18px;color:var(--ink2)}
+nav{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:24px;padding:8px max(5vw,16px);overflow-x:auto}
+nav b{font:600 20px "Barlow Condensed";white-space:nowrap;margin-right:auto}
+nav a{color:var(--ink2);text-decoration:none;font-weight:500;white-space:nowrap;padding:8px 0;transition:color .15s var(--ease)}
+nav a:hover{color:var(--ink)}
+.hero{padding-top:32px;padding-bottom:40px}
+.lede{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px 48px;align-items:end;margin-bottom:24px}
+.lede p{margin:0}
+.sim{display:grid;grid-template-columns:minmax(0,1fr) 296px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--raised)}
+.scene{position:relative;min-height:340px;background:var(--sky);transition:background-color .3s var(--ease)}
+.scene.w{background:light-dark(#f7e6e4,#2a1918)}
+.scene svg{position:absolute;inset:0;width:100%;height:100%}
+.scene text{font:500 14px Barlow,sans-serif;fill:var(--ink)}
+.wave{fill:none;stroke:var(--teal);stroke-width:3;stroke-linecap:round;animation:ping 1.1s linear infinite}
+.wave:nth-of-type(2){animation-delay:.37s}
+.wave:nth-of-type(3){animation-delay:.74s}
+@keyframes ping{from{transform:translateX(0);opacity:.9}to{transform:translateX(var(--dx));opacity:0}}
+.dash{padding:20px;display:flex;flex-direction:column;gap:16px;border-left:1px solid var(--line)}
+.read{font:600 clamp(56px,7vw,72px)/1 "Barlow Condensed";white-space:nowrap;font-variant-numeric:tabular-nums}
+.read small{font-size:28px;color:var(--mute);font-weight:500}
+.state{display:inline-flex;align-items:center;gap:8px;font-weight:500;margin-top:8px}
+.state::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--safe)}
+.state.w::before{background:var(--warn)}
+.leds{display:flex;gap:16px;flex-wrap:wrap}
+.led{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--ink2)}
+.led i{position:relative;width:22px;height:26px;border-radius:11px 11px 3px 3px;background:radial-gradient(circle at 35% 30%,rgb(255 255 255/.55),transparent 40%),color-mix(in srgb,var(--c) 30%,#5b6266);box-shadow:inset 0 -4px 0 rgb(0 0 0/.25);transition:background-color .1s}
+.led i::after{content:"";position:absolute;left:-2px;right:-2px;bottom:-4px;height:5px;border-radius:2px;background:color-mix(in srgb,var(--c) 40%,#3a4044)}
+.led.on i{background:radial-gradient(circle at 35% 30%,rgb(255 255 255/.8),transparent 40%),var(--c);box-shadow:inset 0 -4px 0 rgb(0 0 0/.2),0 0 12px color-mix(in srgb,var(--c) 70%,transparent)}
+.serial{font:13px/1.55 "JetBrains Mono",monospace;background:#0f1416;color:#bfe9cf;border-radius:10px;padding:10px 12px;height:120px;overflow:hidden;white-space:pre}
+.ctrl{grid-column:1/-1;display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap;padding:12px 20px;border-top:1px solid var(--line)}
+.ctrl label{font-weight:500;white-space:nowrap}
+input[type=range]{flex:1 1 240px;accent-color:var(--tealbtn);height:44px;cursor:pointer}
+button{font:500 16px Barlow,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid color-mix(in srgb,var(--ink) 22%,transparent);background:var(--raised);color:var(--ink);cursor:pointer;transition:background-color .15s var(--ease),transform .1s var(--ease)}
+button:hover{background:var(--panel)}
+button:active{transform:scale(.98)}
+button.pri{background:var(--tealbtn);border-color:var(--tealbtn);color:#fff}
+button.pri:hover{background:#00666b}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:40px 56px;align-items:center}
+ol.steps{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:16px}
+ol.steps li{display:grid;grid-template-columns:64px 1fr;gap:4px 12px}
+ol.steps .k{grid-row:span 2;white-space:nowrap;font:500 15px "JetBrains Mono";color:var(--teal);padding-top:2px}
+ol.steps b{font-weight:600}
+ol.steps span{color:var(--ink2)}
+.stage{perspective:1100px;display:grid;place-items:center;min-height:380px;border-radius:16px;background:var(--raised);border:1px solid var(--line);overflow:clip;touch-action:pan-y}
+.hc{--rx:-22deg;--ry:-24deg;position:relative;width:360px;height:168px;transform-style:preserve-3d;transform:rotateX(var(--rx)) rotateY(var(--ry));transition:transform .5s var(--ease)}
+.hc.live{transition:none}
+.pcb,.pcb-back,.pcb-edge{position:absolute;inset:0;border-radius:6px}
+.pcb{background:#1f5aa6;transform:translateZ(4px);box-shadow:inset 0 0 0 2px #2d6cbd}
+.pcb-back{background:#123a6f;transform:translateZ(-4px)}
+.pcb-edge{background:#164a8a;transform:translateZ(0)}
+.pcb .lbl{position:absolute;font:500 11px "JetBrains Mono";color:#dfe9f5;letter-spacing:.02em}
+.hole{position:absolute;width:12px;height:12px;border-radius:50%;background:#0d0f10;box-shadow:0 0 0 3px #c9ced2}
+.cyl{position:absolute;top:22px;width:112px;height:112px;transform-style:preserve-3d}
+.cyl i{position:absolute;inset:0;border-radius:50%;background:#aeb6bb}
+.cyl i.top{background:radial-gradient(circle,#2a2e30 0 30%,transparent 31%),repeating-radial-gradient(circle,#4a5054 0 2px,#33383b 2px 4px);box-shadow:inset 0 0 0 7px #c7cdd1,inset 0 0 0 9px #8e979c}
+.xtal{position:absolute;left:157px;top:18px;width:46px;height:20px;border-radius:10px;transform-style:preserve-3d}
+.xtal i{position:absolute;inset:0;border-radius:10px;background:#b9c0c4}
+.xtal i.top{background:linear-gradient(#e3e7ea,#a7afb4)}
+.pin{position:absolute;bottom:-26px;width:8px;height:30px;background:linear-gradient(90deg,#c8a64a,#f1d67a,#b48f33);transform:translateZ(4px);border-radius:1px}
+.stagecap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}
+.formula{font:500 clamp(20px,2.6vw,28px) "JetBrains Mono",monospace;background:var(--raised);border:1px solid var(--line);padding:16px 20px;border-radius:12px;overflow-x:auto;white-space:nowrap;margin-top:24px}
+.strip{margin-top:32px}
+.bar30{display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,3fr);height:56px;border-radius:12px;overflow:hidden;color:#fff;font-weight:500}
+.bar30 div{display:flex;align-items:center;padding:0 16px;gap:8px}
+.bar30 .r{background:var(--warn)}
+.bar30 .g{background:var(--safe)}
+.axis{display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,3fr);font:13px "JetBrains Mono";color:var(--mute);margin-top:6px}
+.axis span:last-child{display:flex;justify-content:space-between}
+.zonetext{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:16px}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-top:20px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--raised)}
+.flow > div{padding:20px;border-left:1px solid var(--line)}
+.flow > div:first-child{border-left:0}
+.flow .out{background:color-mix(in srgb,var(--teal) 9%,var(--raised))}
+.flow ul{margin:0;padding-left:18px;color:var(--ink2);font-size:16px}
+.tiltwrap{perspective:1200px;overflow:clip;padding:24px 12px 32px}
+.tilt{--tx:6deg;--ty:-9deg;transform:rotateX(var(--tx)) rotateY(var(--ty));transform-style:preserve-3d;transition:transform .5s var(--ease)}
+.tilt.live{transition:none}
+.tilt img{width:100%;height:auto;display:block;border-radius:12px;background:#fff;border:1px solid var(--line);box-shadow:0 18px 30px -18px rgb(0 0 0/.35),0 2px 4px rgb(0 0 0/.08)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:16px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:500;color:var(--ink2);border-bottom:1px solid color-mix(in srgb,var(--ink) 30%,transparent)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pass{color:var(--safe);font-weight:500}
+.fail{color:var(--warn);font-weight:600}
+tr.failrow td{background:color-mix(in srgb,var(--warn) 7%,transparent)}
+.bar{height:8px;border-radius:4px;background:var(--teal);min-width:2px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(12em,1fr));gap:24px;margin:8px 0 32px}
+.figs b{font:600 clamp(48px,6vw,64px)/1 "Barlow Condensed";display:block;font-variant-numeric:tabular-nums}
+.figs span{color:var(--ink2)}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 56px}
+.cols3{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:32px 56px}
+.pending{border-left:3px solid var(--mute);padding:4px 0 4px 16px;margin-top:32px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin:24px 0 32px;border-block:1px solid var(--line);padding-block:24px}
+.stats b{display:block;font:600 clamp(52px,7vw,84px)/1 "Barlow Condensed";font-variant-numeric:tabular-nums;white-space:nowrap}
+.stats span{color:var(--ink2)}
+ol.obj{padding-left:22px;margin:0}
+ol.obj li{margin-bottom:8px}
+dl.who{margin:0;display:grid;gap:14px}
+dl.who dt{font-weight:600}
+dl.who dd{margin:0;color:var(--ink2)}
+ul.tidy{margin:0;padding-left:20px}
+ul.tidy li{margin-bottom:6px}
+pre{font:14px/1.6 "JetBrains Mono",monospace;background:#0f1416;color:#d6e3e6;padding:20px;border-radius:12px;margin:0;overflow-x:auto}
+.codehead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px;flex-wrap:wrap}
+footer{background:var(--road);color:#e8ecee}
+footer p{color:#c9d2d6}
+.team{display:flex;flex-wrap:wrap;gap:8px 28px;font-weight:500;font-size:18px;margin:12px 0 20px}
+.refs{font-size:14px;color:#b9c4c9;padding-left:22px}
+.refs li{margin-bottom:6px;overflow-wrap:anywhere}
+footer a{color:#7fd3d8}
+details summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center}
+@media(prefers-reduced-motion:reduce){.wave{animation:none;opacity:.5}.hc,.tilt,button,.scene{transition:none}}
+@media(max-width:900px){.sim{grid-template-columns:1fr}.dash{border-left:0;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.serial{grid-column:1/-1}.split,.cols3{grid-template-columns:1fr}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.flow > div:nth-child(3){border-left:0}.flow > div:nth-child(n+3){border-top:1px solid var(--line)}}
+@media(max-width:600px){.lede,.cols,.zonetext,.stats{grid-template-columns:1fr}.dash{grid-template-columns:1fr}.flow{grid-template-columns:1fr}.flow > div{border-left:0;border-top:1px solid var(--line)}.flow > div:first-child{border-top:0}.scene{min-height:260px}.hc{scale:.78}.stage{min-height:300px}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);font-weight:500;text-align:left;color:var(--mute)}.stack td:empty{display:none}.bar30,.axis{grid-template-columns:minmax(96px,1fr) minmax(0,2fr)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<nav aria-label="Sections"><div class="wrap"><b>Ultra-Sound Parking Sensor</b><a href="#how">How it works</a><a href="#circuit">Circuit</a><a href="#results">Results</a><a href="#why">Why</a><a href="#code">Code</a><a href="#team">Team</a></div></nav>
+
+<header class="band hero"><div class="wrap">
+  <div class="lede">
+    <h1>A parking sensor that turns red before the bumper touches</h1>
+    <p class="lead">An Arduino Uno and an HC-SR04 ultrasonic sensor measure the gap behind a car. At 30 cm or more a green LED stays on. Closer than that, a red LED lights and a buzzer beeps at 2,000 Hz. Drag the slider to try it.</p>
+  </div>
+  <div class="sim">
+    <div class="scene" id="scene"><svg id="sv" role="img" aria-label="Side view of a car reversing toward a bollard, with the sensor beam between them"></svg></div>
+    <div class="dash">
+      <div aria-live="polite"><div class="read"><span id="rd">80</span><small> cm</small></div><span class="state" id="st">Safe</span></div>
+      <div class="leds">
+        <span class="led" id="lg" style="--c:var(--safe)"><i></i>Green, pin 4</span>
+        <span class="led" id="lr" style="--c:var(--warn)"><i></i>Red, pin 5</span>
+        <span class="led" id="lb" style="--c:var(--yel)"><i></i>Buzzer, pin 6</span>
+      </div>
+      <div class="serial" id="ser" role="log" aria-label="Serial Monitor output"></div>
+    </div>
+    <div class="ctrl">
+      <label for="dist">Object distance</label>
+      <input type="range" id="dist" min="2" max="400" value="80">
+      <button id="snd" aria-pressed="false">Sound off</button>
+      <button class="pri" id="park">Back up slowly</button>
+    </div>
+  </div>
+  <p class="note" style="margin-top:12px">A browser model of the Tinkercad build. It runs the same loop timing and 30 cm threshold as the Arduino code further down</p>
+</div></header>
+
+<section class="band alt" id="how"><div class="wrap">
+  <div class="split">
+    <div>
+      <h2>How the sensor measures distance</h2>
+      <p>The HC-SR04 works like a small sonar. One can sends a burst of sound, the other listens for the echo, and the Arduino times the round trip.</p>
+      <ol class="steps">
+        <li><span class="k">10 µs</span><b>Trigger</b><span>The Arduino holds TRIG (pin 3) high for 10 µs</span></li>
+        <li><span class="k">40 kHz</span><b>Sound out</b><span>The T transducer sends eight pulses, too high for people to hear</span></li>
+        <li><span class="k">echo</span><b>Bounce back</b><span>Sound reflects off the obstacle and reaches the R transducer</span></li>
+        <li><span class="k">time</span><b>Measure</b><span>pulseIn() on ECHO (pin 2) returns how long the trip took</span></li>
+      </ol>
+    </div>
+    <figure style="margin:0">
+      <div class="stage" id="stage" aria-label="3D model of the HC-SR04 sensor board" role="img">
+        <div class="hc" id="hc">
+          <div class="pcb-back"></div><div class="pcb-edge"></div>
+          <div class="pcb" id="pcb">
+            <span class="hole" style="left:10px;top:10px"></span><span class="hole" style="right:10px;top:10px"></span><span class="hole" style="left:10px;bottom:10px"></span><span class="hole" style="right:10px;bottom:10px"></span>
+            <span class="lbl" style="left:157px;top:46px">HC-SR04</span>
+            <span class="lbl" style="left:34px;bottom:6px">T</span><span class="lbl" style="right:34px;bottom:6px">R</span>
+            <span class="lbl" style="left:134px;bottom:30px">Vcc Trig Echo Gnd</span>
+          </div>
+        </div>
+      </div>
+      <div class="stagecap note"><span>The HC-SR04 board, modelled in CSS</span><span id="hint">Move the pointer over it to turn it</span></div>
+    </figure>
+  </div>
+
+  <div class="formula">distance = time × 0.034 ÷ 2</div>
+  <p class="note" style="margin-top:10px">0.034 cm/µs is the speed of sound, 340 m/s. The result is halved because the sound travels there and back. A new reading arrives every 0.4 to 0.7 seconds.</p>
+
+  <div class="strip">
+    <h3>One threshold, two states</h3>
+    <div class="bar30" aria-hidden="true"><div class="r">Warning</div><div class="g">Safe</div></div>
+    <div class="axis mono" aria-hidden="true"><span>0</span><span><span>30 cm</span><span>400 cm</span></span></div>
+    <div class="zonetext">
+      <p><b>Under 30 cm:</b> red LED on and a 2,000 Hz beep, 400 ms on and 300 ms off. When no echo returns the reading is 0 cm, so the sensor also warns.</p>
+      <p><b>30 cm or more:</b> green LED on and the buzzer silent.</p>
+    </div>
+  </div>
+
+  <h3 style="margin-top:40px">Conceptual framework (IPOE)</h3>
+  <div class="flow">
+    <div><h3>Input</h3><ul><li>Arduino Uno R3</li><li>HC-SR04 sensor</li><li>2 LEDs, 2 × 220 Ω</li><li>Piezo buzzer</li><li>Tinkercad, Arduino C/C++</li><li>Warning below 30 cm</li></ul></div>
+    <div><h3>Process</h3><ul><li>Requirements</li><li>Circuit design</li><li>Programming</li><li>Simulate and debug</li><li>Integrate and refine</li></ul></div>
+    <div class="out"><h3>Output</h3><p style="margin:0;color:var(--ink2)">The simulated parking sensor, circuit and program, with Safe and Warning alerts</p></div>
+    <div><h3>Evaluation</h3><ul><li>Distance accuracy</li><li>Alert zone tests</li><li>ISO/IEC 25010 quality</li><li>SUS user acceptance</li></ul><p class="note" style="margin:8px 0 0">Results feed back into refinement</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="circuit"><div class="wrap split">
+  <figure style="margin:0">
+    <div class="tiltwrap"><div class="tilt" id="tilt"><img src="circuit.png" alt="Tinkercad circuit: Arduino Uno wired to an HC-SR04 sensor, green and red LEDs and a piezo buzzer on a breadboard" width="780" height="448"></div></div>
+    <figcaption class="note">The finished circuit in Tinkercad. Every ground meets on the breadboard's − rail, which joins the Arduino's GND</figcaption>
+  </figure>
+  <div>
+    <h2>The circuit</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Part</th><th>Arduino pin</th><th>Wire</th></tr></thead>
+      <tbody id="pins"></tbody>
+    </table></div>
+    <p class="note" style="margin-top:12px">The sensor draws about 15 mA and each LED about 14 mA, well under 100 mA in total, so USB power is enough and heat is negligible. Fitting it to a car would need a 12 V to 5 V regulator.</p>
+  </div>
+</div></section>
+
+<section class="band alt" id="results"><div class="wrap">
+  <h2>Readings came in within 4 cm, 1.44 cm on average</h2>
+  <div class="figs" id="figs"></div>
+  <div class="cols3">
+    <div>
+      <h3>Distance accuracy, Table 7</h3>
+      <div class="scroll"><table>
+        <thead><tr><th class="n">Actual</th><th class="n">Mean reading</th><th>Absolute error, cm</th><th class="n">Error</th></tr></thead>
+        <tbody id="acct"></tbody>
+      </table></div>
+      <p class="note" style="margin-top:10px">Three Serial Monitor readings per distance. Exact at 10 and 20 cm, and always slightly low, never high. The code drops the decimals and uses 0.034 instead of 0.0343 cm/µs, so the gap grows with distance.</p>
+    </div>
+    <div>
+      <h3 id="alh">Alert tests, Table 8</h3>
+      <table class="stack">
+        <thead><tr><th>Test</th><th>Object</th><th>Expected</th><th>Read</th><th>Result</th></tr></thead>
+        <tbody id="alt"></tbody>
+      </table>
+      <p class="note" style="margin-top:10px">Test 4 failed. An object at exactly 30 cm read as 29 cm, which is under the threshold, so the sensor warned instead of showing Safe.</p>
+    </div>
+  </div>
+  <div class="pending">
+    <h3>Quality and usability survey: pending</h3>
+    <p style="margin:0">Respondents will rate six ISO/IEC 25010 characteristics (functional suitability, performance efficiency, interaction capability, reliability, maintainability and safety) and answer the ten-item System Usability Scale. Results go here once the survey is finished.</p>
+  </div>
+</div></section>
+
+<section class="band" id="why"><div class="wrap">
+  <h2>Why build it: backing up is riskier than it looks</h2>
+  <div class="stats">
+    <div><b>210</b><span>deaths a year from backover crashes in the U.S.</span></div>
+    <div><b>15,000</b><span>injuries a year from the same crashes</span></div>
+    <div><b>31%</b><span>of those killed are children under five</span></div>
+  </div>
+  <p class="note" style="margin-top:-20px;margin-bottom:28px">Source: NHTSA, 2014 [1]</p>
+  <div class="cols">
+    <div>
+      <p>The driver cannot see the zone right behind the car, where a low post, a small child or a parked motorcycle sits. Backup cameras have been required on new U.S. cars since May 2018, and sensors, cameras and automatic braking together cut backing crashes by more than 75% [4]. Older and budget cars have none of that.</p>
+      <h3 style="margin-top:24px">What we set out to do</h3>
+      <ol class="obj">
+        <li>Identify the parts, pin assignments and warning distance</li>
+        <li>Design the circuit in Tinkercad: sensor, two LEDs with 220 Ω resistors and a piezo buzzer</li>
+        <li>Write the program that triggers the sensor, converts echo time to centimetres and picks the alert</li>
+        <li>Run circuit and program together as one simulated system</li>
+        <li>Evaluate accuracy, alert switching, ISO/IEC 25010 quality and SUS acceptance</li>
+      </ol>
+    </div>
+    <div>
+      <h3>Who it is for</h3>
+      <dl class="who">
+        <div><dt>Drivers of older cars</dt><dd>A cheap warning for cars without factory sensors, readable at a glance</dd></div>
+        <div><dt>Parking operators</dt><dd>Fewer small bumps in garages, lots and tricycle or delivery fleets</dd></div>
+        <div><dt>Students and teachers</dt><dd>A full example of sensor input, decision logic and output, with no hardware to buy</dd></div>
+        <div><dt>Future researchers</dt><dd>A documented starting point to extend and test on real cars</dd></div>
+      </dl>
+    </div>
+  </div>
+</div></section>
+
+<section class="band alt"><div class="wrap cols">
+  <div>
+    <h2>Others built it; few measured it</h2>
+    <table class="stack">
+      <thead><tr><th>Study</th><th>What they built</th><th>How it was evaluated</th></tr></thead>
+      <tbody id="rel"></tbody>
+    </table>
+    <p class="note" style="margin-top:10px">Most earlier studies reported only pass or fail. This project also measures accuracy, checks every alert, and asks users to rate quality and usability.</p>
+  </div>
+  <div>
+    <h2>Scope and limits</h2>
+    <div class="cols" style="gap:24px">
+      <div><h3>Covers</h3><ul class="tidy"><li>One-sensor rear alert built in Tinkercad</li><li>Arduino Uno, HC-SR04, 2 LEDs, piezo buzzer</li><li>Safe at 30 cm or more, Warning under 30 cm</li><li>Accuracy, alert, quality and usability tests</li></ul></div>
+      <div><h3>Leaves out</h3><ul class="tidy"><li>Simulation only, not tested on a real car</li><li>One sensor with a 15° beam, so corners can be missed</li><li>No temperature correction</li><li>Warns only, does not brake</li></ul></div>
+    </div>
+    <h3 style="margin-top:28px">Next steps</h3>
+    <ul class="tidy">
+      <li>Build it in hardware and test on a real car, on hard, soft and angled surfaces</li>
+      <li>Add a temperature sensor to correct the speed of sound</li>
+      <li>Use two to four sensors to cover the rear corners</li>
+      <li>Add a Caution zone with faster beeps and a distance display</li>
+      <li>Give pulseIn() a timeout so a missing echo does not cause a false alarm</li>
+    </ul>
+  </div>
+</div></section>
+
+<section class="band" id="code"><div class="wrap">
+  <div class="codehead"><h2 style="margin:0">The Arduino code</h2><button id="cp">Copy code</button></div>
+  <p>Paste it into the Tinkercad code editor in Text mode. It matches the wiring above.</p>
+<pre id="src">const int led1 = 4;          // green LED
+const int led2 = 5;          // red LED
+const int echoPin = 2;
+const int trigPin = 3;
+const int buzzerPin = 6;     // buzzer pin
+const int nThreshold = 30;   // 30 cm threshold
+long nDuration;
+int nDistance;
+
+void setup()
+{
+  pinMode(led1, OUTPUT);
+  pinMode(led2, OUTPUT);
+  pinMode(trigPin, OUTPUT);
+  pinMode(echoPin, INPUT);
+  pinMode(buzzerPin, OUTPUT);
+  Serial.begin(9600);
+  Serial.println("Starting ultrasonic detector...");
+}
+
+void loop() {
+  digitalWrite(trigPin, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trigPin, LOW);
+  nDuration = pulseIn(echoPin, HIGH);
+  nDistance = nDuration * (0.034 / 2);  // speed of sound = 340 m/s (0.034 cm/us)
+  Serial.print(nDistance);
+  Serial.println(" cm");
+  if (nDistance &lt; nThreshold) {         // WARNING: closer than 30 cm
+    tone(buzzerPin, 2000);
+    digitalWrite(led2, HIGH);
+    delay(400);
+    noTone(buzzerPin);
+    delay(300);
+    digitalWrite(led2, LOW);
+  }
+  else {                                // SAFE: 30 cm or more
+    digitalWrite(led1, HIGH);
+    delay(400);
+    digitalWrite(led1, LOW);
+  }
+}</pre>
+</div></section>
+
+<footer class="band" id="team"><div class="wrap">
+  <h2>Group 9</h2>
+  <div class="team"><span>Josephine C. Gerogalem</span><span>Dhruv Jae E. Guboc</span><span>Carl Andrei O. Hipolan</span><span>Paulo Gabriel O. Limit</span></div>
+  <p>Final project for PT 101 Platform Technologies, BS Information Technology. Adviser: Ms. Allyssa Mae Ledesma. College of Engineering and Technology, Holy Cross of Davao College, Davao City, December 2026.</p>
+  <details><summary>References</summary><ol class="refs" id="refs"></ol></details>
+</div></footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const fine=matchMedia('(hover:hover) and (pointer:fine)').matches,still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+const pins=[['Sensor VCC','+ rail, 5 V','Red'],['Sensor TRIG','Pin 3','Magenta'],['Sensor ECHO','Pin 2','Blue'],['Sensor GND','− rail, GND','Black'],['Green LED, 220 Ω','Pin 4','Orange'],['Red LED, 220 Ω','Pin 5','Yellow'],['Piezo +','Pin 6','Green'],['LED cathodes, piezo −','− rail','Black']];
+$('pins').innerHTML=pins.map(p=>`<tr><td>${p[0]}</td><td class="mono" style="white-space:nowrap">${p[1]}</td><td>${p[2]}</td></tr>`).join('');
+
+const acc=[[10,[10,10,10]],[20,[20,20,20]],[30,[29,30,30]],[50,[49,49,49]],[75,[74,74,74]],[100,[99,98,99]],[150,[148,148,148]],[200,[196,197,197]],[300,[296,296,296]]];
+const rows=acc.map(([a,r])=>{const m=r.reduce((x,y)=>x+y,0)/r.length,e=Math.abs(m-a);return{a,m,e,p:e/a*100}});
+const mae=rows.reduce((s,r)=>s+r.e,0)/rows.length,mpe=rows.reduce((s,r)=>s+r.p,0)/rows.length,mx=Math.max(...rows.map(r=>r.e));
+const f=(x,d)=>(+x.toFixed(d)).toString();
+$('acct').innerHTML=rows.map(r=>`<tr><td class="n">${r.a} cm</td><td class="n">${f(r.m,2)} cm</td><td><div style="display:flex;align-items:center;gap:8px"><div class="bar" style="width:${r.e/mx*78}%"></div><span class="mono" style="white-space:nowrap">${f(r.e,2)}</span></div></td><td class="n">${f(r.p,2)}%</td></tr>`).join('');
+
+const al=[[100,'Green, silent',98,1],[50,'Green, silent',49,1],[31,'Green, silent',30,1],[30,'Green, silent',29,0],[29,'Red, beeping',28,1],[10,'Red, beeping',10,1],[2,'Red, beeping',2,1],['No object','Red, beeping',0,1]];
+const passed=al.filter(t=>t[3]).length;
+$('alt').innerHTML=al.map((t,i)=>`<tr class="${t[3]?'':'failrow'}"><td>${i+1}</td><td>${typeof t[0]=='number'?t[0]+' cm':t[0]}</td><td>${t[1]}</td><td class="mono" style="white-space:nowrap">${t[2]} cm</td><td class="${t[3]?'pass':'fail'}">${t[3]?'Pass':'Fail'}</td></tr>`).join('');
+$('figs').innerHTML=`<div><b>${f(mae,2)} cm</b><span>mean absolute error across ${rows.length} distances</span></div><div><b>${f(mpe,2)}%</b><span>mean percentage error</span></div><div><b>${passed} of ${al.length}</b><span>alert tests passed</span></div>`;
+
+const rel=[['Susilo et al., 2021 [11]','Arduino Uno, HC-SR04, voice alerts','Pass or fail with a toy car'],['Punuh, 2024 [12]','Arduino Uno, HC-SR04, LCD, LEDs, buzzer','Tape measure, no numbers reported'],['Yudha and Sani, 2017 [13]','Arduino Nano, HC-SR04','99% accuracy, 97% precision'],['Kefauver and Haag, 2024 [14]','Arduino parking assistance','Design report, no formal metrics'],['Smaili et al., 2021 [10]','HC-SR04 distance and angle meter','1.6% standard deviation'],['Arunglabi et al., 2026 [9]','Tinkercad HC-SR04 temperature model','Error up to about 5% across 0 to 50 °C']];
+$('rel').innerHTML=rel.map(r=>`<tr><td><b style="font-weight:500">${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
+
+const refs=[['NHTSA, "NHTSA announces final rule requiring rear visibility technology," U.S. DOT, Mar. 2014.','https://www.transportation.gov/briefing-room/nhtsa-announces-final-rule-requiring-rear-visibility-technology'],['R. Austin, "Fatalities and injuries in motor vehicle backing crashes: Report to Congress," NHTSA, DOT HS 811 144, Nov. 2008.','https://crashstats.nhtsa.dot.gov/Api/Public/ViewPublication/811144'],['J. B. Cicchino, "Effects of rearview cameras and rear parking sensors on police-reported backing crashes," Traffic Injury Prevention, 2017.','https://www.iihs.org/topics/bibliography/ref/2130'],['IIHS, "Park assist helps drivers avoid backing crashes," Feb. 2018.','https://www.iihs.org/news/detail/park-assist-helps-drivers-avoid-backing-crashes'],['ISO 17386:2023, Manoeuvring Aids for Low-Speed Operation (MALSO).','https://www.iso.org/standard/82952.html'],['ElecFreaks, "Ultrasonic ranging module HC-SR04," datasheet.','https://cse.unl.edu/~jfalkinburg/cse_courses/2019/236/HC-SR04.pdf'],['Arduino, "Arduino UNO R3 product reference manual (A000066)."','https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf'],['"Tinkercad — Not just for kids," Proc. ASEE Annu. Conf., 2024.','https://peer.asee.org/tinkercad-not-just-for-kids.pdf'],['R. Arunglabi, N. Allu, H. J. A. Patandianan, "Effect of temperature variations on HC-SR04 accuracy based on Tinkercad simulation," Zetroem, vol. 8, no. 1, 2026.','https://ejournal.unibabwi.ac.id/index.php/Zetroem/article/download/7637/4720/50312'],['F. Smaili, P. Beqiri, R. Lubovci, "Errors in distance and angle measurements of ultrasonic sensor HC-SR04," UBT Int. Conf., 2021.','https://knowledgecenter.ubt-uni.net/conference/2021UBTIC/all-events/298'],['J. Susilo et al., "Car parking distance controller using ultrasonic sensors based on Arduino Uno," J. Robotics and Control, vol. 2, no. 5, 2021.',''],['E. M. Punuh, "Design of a four-wheeled vehicle parking sensor based on Arduino Uno," Jambura J. Electrical and Electronics Eng., vol. 6, no. 1, 2024.','https://ejurnal.ung.ac.id/index.php/jjeee/article/download/22171/7965'],['P. S. F. Yudha, R. A. Sani, "HC-SR04 ultrasonic sensor as an Arduino-based car parking sensor," EINSTEIN, vol. 5, no. 3, 2017.',''],['N. D. Kefauver, J. A. Haag, "Use of ultrasonic sensors and Arduinos in parking assistance systems," Univ. of Tennessee, 2024.','https://voljournals.utk.edu/utk-enginunder/2'],['ISO/IEC 25010:2023, Product Quality Model.','https://www.iso.org/standard/78176.html'],['J. Brooke, "SUS: A quick and dirty usability scale," in Usability Evaluation in Industry, 1996.','']];
+$('refs').innerHTML=refs.map(r=>`<li>${r[0]}${r[1]?` <a href="${r[1]}">Link</a>`:''}</li>`).join('');
+
+$('cp').addEventListener('click',async()=>{const b=$('cp');try{await navigator.clipboard.writeText($('src').textContent);b.textContent='Copied'}catch(e){const r=document.createRange();r.selectNodeContents($('src'));const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Selected, press Ctrl+C'}setTimeout(()=>b.textContent='Copy code',2500)});
+
+/* 3D HC-SR04 model */
+const hc=$('hc'),pcb=$('pcb');
+const layers=(cls,n,step,start)=>Array.from({length:n},(_,i)=>`<i${i==n-1?' class="top"':''} style="transform:translateZ(${start+i*step}px)${i==n-1?'':';filter:brightness('+(.72+i*.02)+')'}"></i>`).join('');
+[[32,'T'],[216,'R']].forEach(([x])=>{const c=document.createElement('div');c.className='cyl';c.style.left=x+'px';c.innerHTML=layers('cyl',16,2,4);hc.appendChild(c)});
+const xt=document.createElement('div');xt.className='xtal';xt.innerHTML=layers('xtal',4,2,4);hc.appendChild(xt);
+[146,168,190,212].forEach(x=>{const p=document.createElement('span');p.className='pin';p.style.left=x+'px';hc.appendChild(p)});
+if(fine&&!still){
+  let raf=0;const st=$('stage');
+  st.addEventListener('pointermove',e=>{const r=st.getBoundingClientRect(),nx=(e.clientX-r.left)/r.width-.5,ny=(e.clientY-r.top)/r.height-.5;cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{hc.classList.add('live');hc.style.setProperty('--ry',(nx*70-10)+'deg');hc.style.setProperty('--rx',(-ny*40-18)+'deg')})});
+  st.addEventListener('pointerleave',()=>{hc.classList.remove('live');hc.style.removeProperty('--ry');hc.style.removeProperty('--rx')});
+  const tw=document.querySelector('.tiltwrap'),tl=$('tilt');let raf2=0;
+  tw.addEventListener('pointermove',e=>{const r=tw.getBoundingClientRect(),nx=(e.clientX-r.left)/r.width-.5,ny=(e.clientY-r.top)/r.height-.5;cancelAnimationFrame(raf2);raf2=requestAnimationFrame(()=>{tl.classList.add('live');tl.style.setProperty('--ty',(nx*10)+'deg');tl.style.setProperty('--tx',(-ny*8)+'deg')})});
+  tw.addEventListener('pointerleave',()=>{tl.classList.remove('live');tl.style.removeProperty('--ty');tl.style.removeProperty('--tx')});
+}else{$('hint').textContent=''}
+
+/* live scene */
+const sv=$('sv'),sc=$('scene'),sl=$('dist');
+let d=+sl.value;
+const xOf=(W,xb,v)=>xb+14+(W-xb-56)*Math.sqrt(v/400);
+function draw(){
+  const W=sc.clientWidth,H=sc.clientHeight,gy=H-46,narrow=W<520;
+  const xb=Math.round(W*(narrow?.36:.3)),L=Math.min(xb+40,narrow?200:300),h=L*.4,r=L*.11;
+  const ox=xOf(W,xb,d),z=xOf(W,xb,30),sy=gy-h*.36,warn=d<30;
+  const bw=24,bh=Math.min(h*.95,110);
+  const ticks=narrow?[30,100,200,400]:[10,30,50,100,200,300,400];
+  let s=`<defs><pattern id="hz" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="12" fill="#15191b"/></pattern></defs>`;
+  /* far layer: garage wall and pillars, paler for depth */
+  s+=`<rect x="0" y="${gy-H*.62}" width="${W}" height="${H*.62}" fill="light-dark(#dde3e6,#1e2528)"/>`;
+  for(let x=W*.12;x<W;x+=W*.28)s+=`<rect x="${x}" y="${gy-H*.62}" width="${Math.max(14,W*.03)}" height="${H*.62}" fill="light-dark(#d1d8db,#232b2f)"/>`;
+  s+=`<rect x="0" y="${gy-H*.62}" width="${W}" height="6" fill="light-dark(#c9d1d5,#283034)"/>`;
+  s+=`<polygon points="0,${gy} ${W},${gy} ${W},${gy-10} 0,${gy-10}" fill="light-dark(#c5cdd1,#2b3337)"/>`;
+  s+=`<rect x="0" y="${gy}" width="${W}" height="${H-gy}" fill="var(--road)"/>`;
+  s+=`<rect x="${xb}" y="${gy}" width="${z-xb}" height="8" fill="var(--warn)"/><rect x="${z}" y="${gy}" width="${W-z}" height="8" fill="var(--safe)"/>`;
+  s+=ticks.map(t=>{const x=xOf(W,xb,t);return `<line x1="${x}" x2="${x}" y1="${gy+8}" y2="${gy+16}" stroke="#e8ecee" stroke-width="2"/><text x="${x}" y="${gy+34}" text-anchor="middle" style="fill:#e8ecee;font-family:'JetBrains Mono',monospace;font-size:12px">${t}</text>`}).join('');
+  const x0=xb-L;
+  s+=`<ellipse cx="${xb-L/2}" cy="${gy}" rx="${L*.55}" ry="7" fill="#000" opacity=".22"/>`;
+  s+=`<path d="M${x0} ${gy-r*.7} V${gy-h*.55} Q${x0+L*.06} ${gy-h*.62} ${x0+L*.28} ${gy-h*.66} L${x0+L*.42} ${gy-h} H${xb-L*.16} Q${xb-L*.05} ${gy-h} ${xb} ${gy-h*.56} V${gy-r*.7} Z" fill="#00747a"/>`;
+  s+=`<path d="M${x0} ${gy-h*.3} H${xb} V${gy-r*.7} H${x0} Z" fill="#000" opacity=".14"/>`;
+  s+=`<path d="M${x0+L*.46} ${gy-h*.94} H${xb-L*.17} Q${xb-L*.09} ${gy-h*.93} ${xb-L*.06} ${gy-h*.66} H${x0+L*.4} Z" fill="#cfe6e9" stroke="#004c52" stroke-width="2"/>`;
+  s+=`<path d="M${x0+L*.3} ${gy-h*.64} H${xb-L*.02}" stroke="#fff" stroke-opacity=".35" stroke-width="2"/>`;
+  s+=`<rect x="${xb-8}" y="${gy-h*.56}" width="8" height="${h*.1}" rx="2" fill="var(--warn)"/>`;
+  s+=`<rect x="${xb-4}" y="${gy-h*.44}" width="10" height="${h*.2}" rx="4" fill="#1d2427"/>`;
+  s+=`<circle cx="${xb+7}" cy="${sy}" r="5" fill="#c9d1d5" stroke="#1d2427" stroke-width="2"/>`;
+  [x0+L*.2,xb-L*.22].forEach(cx=>{s+=`<circle cx="${cx}" cy="${gy-r}" r="${r}" fill="#1d2427"/><circle cx="${cx}" cy="${gy-r}" r="${r*.45}" fill="#9aa6ab"/>`});
+  const dx=Math.max(ox-xb-26,8);
+  s+=`<g style="--dx:${dx}px">`+[0,1,2].map(()=>`<path class="wave" d="M${xb+16} ${sy-14} q9 14 0 28"/>`).join('')+`</g>`;
+  s+=`<ellipse cx="${ox+bw/2}" cy="${gy}" rx="${bw*.9}" ry="5" fill="#000" opacity=".25"/>`;
+  s+=`<rect x="${ox}" y="${gy-bh}" width="${bw}" height="${bh}" rx="5" fill="var(--yel)"/><rect x="${ox}" y="${gy-bh*.7}" width="${bw}" height="${bh*.22}" fill="url(#hz)"/><rect x="${ox+bw*.62}" y="${gy-bh}" width="${bw*.38}" height="${bh}" fill="#000" opacity=".15"/>`;
+  s+=`<text x="${Math.min(Math.max(ox+bw/2,xb+60),W-40)}" y="${gy-bh-12}" text-anchor="middle" style="font-family:'JetBrains Mono',monospace">${d} cm</text>`;
+  sv.innerHTML=s;
+  sc.classList.toggle('w',warn);
+}
+const ro=new ResizeObserver(draw);ro.observe(sc);
+
+/* the Arduino loop: one timer chain, so dragging never stacks beeps */
+let actx=null,osc=null,sound=false;
+const ser=$('ser'),lines=['Starting ultrasonic detector...'];
+ser.textContent=lines[0];
+function print(t){lines.push(t);while(lines.length>6)lines.shift();ser.textContent=lines.join('\n')}
+function tone(on){$('lb').classList.toggle('on',on);
+  if(on&&sound&&actx&&!osc){try{osc=actx.createOscillator();const g=actx.createGain();g.gain.value=.04;osc.frequency.value=2000;osc.type='square';osc.connect(g).connect(actx.destination);osc.start()}catch(e){osc=null}}
+  if(!on&&osc){try{osc.stop()}catch(e){}osc=null}}
+function loop(){
+  const n=d;print(n+' cm');$('rd').textContent=n;
+  const w=n<30;$('st').textContent=w?'Warning, under 30 cm':'Safe';$('st').classList.toggle('w',w);
+  $('lg').classList.toggle('on',!w);$('lr').classList.toggle('on',w);
+  if(w){tone(true);setTimeout(()=>{tone(false);setTimeout(loop,300)},400)}else{tone(false);setTimeout(loop,400)}
+}
+loop();
+let rev=null;
+const stopRev=()=>{if(rev){clearInterval(rev);rev=null;$('park').textContent='Back up slowly'}};
+sl.addEventListener('input',()=>{stopRev();d=+sl.value;$('rd').textContent=d;draw()});
+$('snd').addEventListener('click',()=>{sound=!sound;$('snd').setAttribute('aria-pressed',sound);$('snd').textContent=sound?'Sound on':'Sound off';
+  try{if(sound&&!actx)actx=new (window.AudioContext||window.webkitAudioContext)();if(actx&&actx.state==='suspended')actx.resume()}catch(e){}
+  if(!sound)tone(false)});
+$('park').addEventListener('click',()=>{if(rev){stopRev();return}
+  if(d<=5){d=150;sl.value=d}$('park').textContent='Stop';
+  rev=setInterval(()=>{d=Math.max(5,d-(d>60?3:1));sl.value=d;$('rd').textContent=d;draw();if(d<=5)stopRev()},90)});
+}
+</script>
+</body>
+</html>
